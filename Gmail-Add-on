@@ -1,0 +1,89 @@
+const BACKEND_URL = "https://unexamined-tammera-acosmistic.ngrok-free.dev/scan";
+
+function onGmailMessageOpen(e) {
+  return buildScanCard();
+}
+
+function buildScanCard() {
+  const card = CardService.newCardBuilder();
+
+  const header = CardService.newCardHeader()
+    .setTitle("Phishing Scanner");
+
+  const section = CardService.newCardSection()
+    .addWidget(
+      CardService.newTextParagraph()
+        .setText("Click the button below to scan this email for phishing.")
+    )
+    .addWidget(
+      CardService.newTextButton()
+        .setText("Scan for Phishing")
+        .setOnClickAction(
+          CardService.newAction()
+            .setFunctionName("scanCurrentEmail")
+        )
+    );
+
+  card.setHeader(header);
+  card.addSection(section);
+
+  return card.build();
+}
+
+function scanCurrentEmail(e) {
+  const messageId = e.gmail.messageId;
+  const message = GmailApp.getMessageById(messageId);
+
+  const emailData = {
+    subject: message.getSubject(),
+    from: message.getFrom(),
+    body: message.getPlainBody()
+  };
+
+  return callBackend(emailData);
+}
+
+function callBackend(emailData) {
+  const options = {
+    method: "post",
+    contentType: "application/json",
+    payload: JSON.stringify(emailData),
+    muteHttpExceptions: true
+  };
+
+  const response = UrlFetchApp.fetch(BACKEND_URL, options);
+  const result = JSON.parse(response.getContentText());
+
+  return buildResultCard(result);
+}
+
+function buildResultCard(result) {
+  const card = CardService.newCardBuilder();
+
+  const header = CardService.newCardHeader()
+    .setTitle("Scan Result")
+    .setSubtitle(`Label: ${result.label} | Score: ${result.score}`);
+
+  const section = CardService.newCardSection();
+
+  if (result.reasons && result.reasons.length > 0) {
+    const reasonsText = result.reasons
+      .map(r => "• " + r)
+      .join("<br>");
+
+    section.addWidget(
+      CardService.newTextParagraph()
+        .setText("<b>Reasons:</b><br>" + reasonsText)
+    );
+  } else {
+    section.addWidget(
+      CardService.newTextParagraph()
+        .setText("No suspicious indicators detected.")
+    );
+  }
+
+  card.setHeader(header);
+  card.addSection(section);
+
+  return card.build();
+}
